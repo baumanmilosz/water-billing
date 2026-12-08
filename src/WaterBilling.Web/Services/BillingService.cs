@@ -7,10 +7,12 @@ namespace WaterBilling.Web.Services;
 public class BillingService : IBillingService
 {
     private readonly ApplicationDbContext _db;
+    private readonly IInvoiceNumberSequence _invoiceNumberSequence;
 
-    public BillingService(ApplicationDbContext db)
+    public BillingService(ApplicationDbContext db, IInvoiceNumberSequence invoiceNumberSequence)
     {
         _db = db;
+        _invoiceNumberSequence = invoiceNumberSequence;
     }
 
     public Task<List<Invoice>> GetAllAsync() =>
@@ -109,7 +111,7 @@ public class BillingService : IBillingService
         var totalGross = lines.Sum(l => l.Gross);
 
         // KROK 7 — numer faktury z sekwencji Firebirda i zapis całości w tej samej transakcji.
-        var sequenceValue = await GetNextInvoiceSequenceValueAsync();
+        var sequenceValue = await _invoiceNumberSequence.GetNextValueAsync();
         var issueDate = DateOnly.FromDateTime(DateTime.Today);
         var number = $"FV/{sequenceValue}/{issueDate:MM}/{issueDate:yyyy}";
 
@@ -133,21 +135,5 @@ public class BillingService : IBillingService
         await transaction.CommitAsync();
 
         return invoice;
-    }
-
-    /// <summary>
-    /// Pobiera kolejną wartość z sekwencji Firebirda INVOICE_NUMBER_SEQ (utworzonej w migracji
-    /// AddInvoiceNumberSequence). To czysto Firebirdowa składnia SQL, nie logika biznesowa,
-    /// dlatego jest gotowa, a nie zostawiona jako ćwiczenie.
-    /// Alias AS \"Value\" jest konieczny: SqlQuery&lt;T&gt; w EF Core opakowuje surowe SQL w
-    /// tabelę pochodną i zawsze wybiera z niej kolumnę nazwaną dosłownie "Value" — sprawdzone
-    /// empirycznie dla tego providera, bo Firebird (w odróżnieniu od SQL Servera/Postgresa)
-    /// dodatkowo wymaga, żeby każda kolumna w tabeli pochodnej miała jawnie podaną nazwę.
-    /// </summary>
-    private async Task<int> GetNextInvoiceSequenceValueAsync()
-    {
-        return await _db.Database
-            .SqlQuery<int>($"SELECT NEXT VALUE FOR INVOICE_NUMBER_SEQ AS \"Value\" FROM RDB$DATABASE")
-            .SingleAsync();
     }
 }

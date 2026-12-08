@@ -17,6 +17,7 @@ builder.Services.AddDbContext<ApplicationDbContext>(options => options
 builder.Services.AddScoped<ICustomerService, CustomerService>();
 builder.Services.AddScoped<IMeterService, MeterService>();
 builder.Services.AddScoped<IMeterReadingService, MeterReadingService>();
+builder.Services.AddScoped<IInvoiceNumberSequence, FirebirdInvoiceNumberSequence>();
 builder.Services.AddScoped<IBillingService, BillingService>();
 builder.Services.AddScoped<IReportService, ReportService>();
 
