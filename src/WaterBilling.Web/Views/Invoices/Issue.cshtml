@@ -1,0 +1,34 @@
+@model WaterBilling.Web.ViewModels.InvoiceIssueFormViewModel
+
+@{
+    ViewData["Title"] = "Wystaw fakturę";
+}
+
+<h1>Wystaw fakturę</h1>
+
+<form asp-action="Issue">
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+    <div class="mb-3">
+        <label asp-for="MeterId" class="form-label"></label>
+        <select asp-for="MeterId" asp-items="Model.Meters" class="form-select">
+            <option value="">-- wybierz wodomierz --</option>
+        </select>
+        <span asp-validation-for="MeterId" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="PeriodFrom" class="form-label"></label>
+        <input asp-for="PeriodFrom" class="form-control" />
+        <span asp-validation-for="PeriodFrom" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="PeriodTo" class="form-label"></label>
+        <input asp-for="PeriodTo" class="form-control" />
+        <span asp-validation-for="PeriodTo" class="text-danger"></span>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Wystaw</button>
+    <a asp-action="Index" class="btn btn-link">Anuluj</a>
+</form>

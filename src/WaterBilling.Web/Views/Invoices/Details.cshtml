@@ -1,0 +1,65 @@
+@model WaterBilling.Web.ViewModels.InvoiceDetailsViewModel
+@using WaterBilling.Web.ViewModels
+
+@{
+    ViewData["Title"] = "Faktura " + Model.Number;
+}
+
+<h1>Faktura @Model.Number</h1>
+
+<dl class="row">
+    <dt class="col-sm-2">Klient</dt>
+    <dd class="col-sm-10">@Model.CustomerName</dd>
+
+    <dt class="col-sm-2">Wodomierz</dt>
+    <dd class="col-sm-10">@Model.MeterSerialNumber</dd>
+
+    <dt class="col-sm-2">Okres</dt>
+    <dd class="col-sm-10">@Model.PeriodFrom.ToString("yyyy-MM-dd") &ndash; @Model.PeriodTo.ToString("yyyy-MM-dd")</dd>
+
+    <dt class="col-sm-2">Data wystawienia</dt>
+    <dd class="col-sm-10">@Model.IssueDate.ToString("yyyy-MM-dd")</dd>
+
+    <dt class="col-sm-2">Status</dt>
+    <dd class="col-sm-10">@Model.Status.ToPolishLabel()</dd>
+</dl>
+
+<table class="table table-striped">
+    <thead>
+        <tr>
+            <th>Opis</th>
+            <th class="text-end">Ilość</th>
+            <th>J.m.</th>
+            <th class="text-end">Cena netto</th>
+            <th class="text-end">VAT</th>
+            <th class="text-end">Netto</th>
+            <th class="text-end">VAT</th>
+            <th class="text-end">Brutto</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var line in Model.Lines)
+        {
+            <tr>
+                <td>@line.Description</td>
+                <td class="text-end">@line.Quantity.ToString("0.000")</td>
+                <td>@line.Unit</td>
+                <td class="text-end">@line.UnitNetPrice.ToString("0.00") zł</td>
+                <td class="text-end">@((line.VatRate * 100).ToString("0")) %</td>
+                <td class="text-end">@line.Net.ToString("0.00") zł</td>
+                <td class="text-end">@line.Vat.ToString("0.00") zł</td>
+                <td class="text-end">@line.Gross.ToString("0.00") zł</td>
+            </tr>
+        }
+    </tbody>
+    <tfoot>
+        <tr class="fw-bold">
+            <td colspan="5" class="text-end">Razem</td>
+            <td class="text-end">@Model.Net.ToString("0.00") zł</td>
+            <td class="text-end">@Model.Vat.ToString("0.00") zł</td>
+            <td class="text-end">@Model.Gross.ToString("0.00") zł</td>
+        </tr>
+    </tfoot>
+</table>
+
+<a asp-action="Index" class="btn btn-link">Powrót do listy</a>

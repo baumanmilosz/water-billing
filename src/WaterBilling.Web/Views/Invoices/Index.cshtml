@@ -1,0 +1,51 @@
+@model List<WaterBilling.Web.ViewModels.InvoiceListItemViewModel>
+@using WaterBilling.Web.ViewModels
+
+@{
+    ViewData["Title"] = "Faktury";
+}
+
+<h1>Faktury</h1>
+
+<p>
+    <a asp-action="Issue" class="btn btn-primary">Wystaw fakturę</a>
+</p>
+
+@if (Model.Count == 0)
+{
+    <p>Brak wystawionych faktur.</p>
+}
+else
+{
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th>Numer</th>
+                <th>Klient</th>
+                <th>Wodomierz</th>
+                <th>Okres</th>
+                <th>Data wystawienia</th>
+                <th>Status</th>
+                <th class="text-end">Brutto</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var invoice in Model)
+            {
+                <tr>
+                    <td>@invoice.Number</td>
+                    <td>@invoice.CustomerName</td>
+                    <td>@invoice.MeterSerialNumber</td>
+                    <td>@invoice.PeriodFrom.ToString("yyyy-MM-dd") &ndash; @invoice.PeriodTo.ToString("yyyy-MM-dd")</td>
+                    <td>@invoice.IssueDate.ToString("yyyy-MM-dd")</td>
+                    <td>@invoice.Status.ToPolishLabel()</td>
+                    <td class="text-end">@invoice.Gross.ToString("0.00") zł</td>
+                    <td class="text-end">
+                        <a asp-action="Details" asp-route-id="@invoice.Id" class="btn btn-sm btn-outline-secondary">Szczegóły</a>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}

@@ -17,6 +17,7 @@ builder.Services.AddDbContext<ApplicationDbContext>(options => options
 builder.Services.AddScoped<ICustomerService, CustomerService>();
 builder.Services.AddScoped<IMeterService, MeterService>();
 builder.Services.AddScoped<IMeterReadingService, MeterReadingService>();
+builder.Services.AddScoped<IBillingService, BillingService>();
 
 var app = builder.Build();
 
@@ -60,6 +61,5 @@ app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Customers}/{action=Index}/{id?}")
     .WithStaticAssets();
-
 
 app.Run();
