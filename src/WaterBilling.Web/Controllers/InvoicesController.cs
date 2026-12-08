@@ -75,8 +75,15 @@ public class InvoicesController : Controller
 
     public async Task<IActionResult> Issue()
     {
+        // Domyślny okres: poprzedni pełny miesiąc kalendarzowy — typowy cykl rozliczeniowy.
+        var firstDayOfCurrentMonth = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
+        var defaultPeriodFrom = firstDayOfCurrentMonth.AddMonths(-1);
+        var defaultPeriodTo = firstDayOfCurrentMonth.AddDays(-1);
+
         return View(new InvoiceIssueFormViewModel
         {
+            PeriodFrom = defaultPeriodFrom,
+            PeriodTo = defaultPeriodTo,
             Meters = await BuildMeterSelectListAsync()
         });
     }
