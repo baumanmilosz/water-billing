@@ -29,75 +29,110 @@ public class BillingService : IBillingService
 
     public async Task<Invoice> IssueInvoiceAsync(int meterId, DateOnly periodFrom, DateOnly periodTo)
     {
-        // To jest jedyna metoda w całym projekcie, którą piszesz samodzielnie. Wszystko inne
-        // (kontrolery, pozostałe serwisy, widoki) już woła tę sygnaturę, więc jak ją
-        // zaimplementujesz, przepływ "Wystaw fakturę" w UI zadziała od A do Z.
-        //
-        // Poniżej algorytm rozbity na kroki, z podpowiedziami jakiego kształtu EF Core/LINQ
-        // użyć w każdym z nich. Nic tu nie jest podchwytliwe — to bezpośrednie tłumaczenie
-        // reguł biznesowych ze specyfikacji. Pracuj od góry do dołu, każdy krok bazuje na
-        // poprzednim.
-        //
-        // KROK 1 — Wczytaj wodomierz.
-        //   _db.Meters.Include(m => m.Customer).FirstOrDefaultAsync(...)
-        //   Jeśli nie istnieje: throw new DomainException("...").
-        //   Będziesz potrzebować meter.CustomerId do faktury oraz meter.Id do reszty.
-        //
-        // KROK 2 — Odrzuć nakładające się okresy dla tego wodomierza.
-        //   Zapytaj _db.Invoices.Where(i => i.MeterId == meterId) i sprawdź, czy [PeriodFrom,
-        //   PeriodTo] którejś istniejącej faktury nakłada się na nowy [periodFrom, periodTo].
-        //   Dwa domknięte przedziały [a1,a2] i [b1,b2] nakładają się wtedy i tylko wtedy, gdy
-        //   a1 <= b2 && b1 <= a2 — jeśli znajdziesz dopasowanie, rzuć DomainException.
-        //
-        // KROK 3 — Wybierz obowiązującą taryfę.
-        //   "najnowsza Tariff z ValidFrom <= PeriodTo" — posortuj malejąco po ValidFrom,
-        //   weź pierwszy wynik. Jeśli żadna nie pasuje, rzuć DomainException (żadna taryfa
-        //   w ogóle nie obejmuje tego okresu).
-        //
-        // KROK 4 — Policz zużycie.
-        //   lastInPeriod  = odczyt o największej ReadingDate <= periodTo
-        //   lastBefore    = odczyt o największej ReadingDate <  periodFrom
-        //   consumption   = lastInPeriod.ReadingM3 - lastBefore.ReadingM3
-        //                   (jeśli lastBefore nie istnieje, traktuj jego odczyt jako 0 — to
-        //                   pierwszy rozliczany okres dla tego wodomierza)
-        //   Jeśli lastInPeriod nie istnieje, nie ma czego fakturować — rzuć DomainException.
-        //
-        // KROK 5 — Zbuduj pozycje faktury (woda, ścieki, abonament).
-        //   - woda:      Quantity = consumption,              Unit = "m3",  UnitNetPrice = tariff.WaterPricePerM3
-        //   - ścieki:    Quantity = consumption,              Unit = "m3",  UnitNetPrice = tariff.SewagePricePerM3
-        //   - abonament: Quantity = liczba miesięcy w okresie, Unit = "msc", UnitNetPrice = tariff.MonthlyFee
-        //     (liczba miesięcy: dla MVP sensowna definicja to liczba miesięcy włącznie
-        //     pomiędzy periodFrom i periodTo — zdecyduj się na jedną definicję i trzymaj się
-        //     jej konsekwentnie)
-        //   Dla każdej pozycji: VatRate = tariff.VatRate,
-        //                       Net   = Math.Round(Quantity * UnitNetPrice, 2),
-        //                       Vat   = Math.Round(Net * VatRate, 2),
-        //                       Gross = Net + Vat
-        //   (zaokrąglenie dzieje się per pozycja, nie raz na sumie faktury — tak mówi spec)
-        //
-        // KROK 6 — Zsumuj Net/Vat/Gross faktury z trzech pozycji.
-        //
-        // KROK 7 — Wygeneruj numer faktury i zapisz całość, wewnątrz transakcji.
-        //   Transakcja jest już otwarta poniżej. Wewnątrz niej:
-        //     - pobierz kolejną wartość z sekwencji gotowym helperem:
-        //       var n = await GetNextInvoiceSequenceValueAsync();
-        //     - sformatuj jako "FV/{n}/{MM}/{yyyy}", używając dzisiejszej daty (IssueDate)
-        //     - zbuduj Invoice ze Status = InvoiceStatus.Issued, dodaj go (wraz z Lines) do
-        //       _db.Invoices, SaveChangesAsync, a na końcu commit.
-        //
-        // Uwaga co do transakcji: jeśli coś rzuci wyjątek przed dotarciem do CommitAsync(),
-        // `await using` poniżej sam wykona rollback przy dispose — nie potrzeba do tego
-        // jawnego try/catch/rollback, choć część zespołów woli jawną wersję dla czytelności.
-        // Obie są uzasadnione; ten plik używa wersji niejawnej, żeby "happy path" był
-        // czytelny bez dodatkowego zagnieżdżenia.
-
+        // Cała metoda działa w jednej transakcji — jeśli cokolwiek rzuci wyjątek przed
+        // CommitAsync() na końcu, `await using` przy dispose sam wykona rollback.
         await using var transaction = await _db.Database.BeginTransactionAsync();
 
-        throw new NotImplementedException(
-            "Zaimplementuj algorytm opisany powyżej, a potem usuń tę linię.");
+        // KROK 1 — wczytaj wodomierz razem z klientem (meter.CustomerId trafi na fakturę).
+        var meter = await _db.Meters
+            .Include(m => m.Customer)
+            .FirstOrDefaultAsync(m => m.Id == meterId)
+            ?? throw new DomainException("Nie znaleziono wodomierza.");
 
-        // await transaction.CommitAsync();
-        // return invoice;
+        // KROK 2 — odrzuć nakładające się okresy dla tego wodomierza.
+        // Dwa domknięte przedziały [a1,a2] i [b1,b2] nakładają się, gdy a1 <= b2 && b1 <= a2.
+        var hasOverlap = await _db.Invoices
+            .Where(i => i.MeterId == meterId)
+            .AnyAsync(i => i.PeriodFrom <= periodTo && periodFrom <= i.PeriodTo);
+
+        if (hasOverlap)
+        {
+            throw new DomainException("Okres faktury nakłada się z istniejącą fakturą dla tego wodomierza.");
+        }
+
+        // KROK 3 — wybierz obowiązującą taryfę: najnowsza z ValidFrom <= PeriodTo.
+        var tariff = await _db.Tariffs
+            .Where(t => t.ValidFrom <= periodTo)
+            .OrderByDescending(t => t.ValidFrom)
+            .FirstOrDefaultAsync()
+            ?? throw new DomainException("Brak taryfy obowiązującej dla podanego okresu.");
+
+        // KROK 4 — policz zużycie: ostatni odczyt w okresie minus ostatni odczyt przed okresem.
+        var lastInPeriod = await _db.MeterReadings
+            .Where(r => r.MeterId == meterId && r.ReadingDate <= periodTo)
+            .OrderByDescending(r => r.ReadingDate)
+            .FirstOrDefaultAsync()
+            ?? throw new DomainException("Brak odczytów dla tego wodomierza w podanym okresie.");
+
+        var lastBefore = await _db.MeterReadings
+            .Where(r => r.MeterId == meterId && r.ReadingDate < periodFrom)
+            .OrderByDescending(r => r.ReadingDate)
+            .FirstOrDefaultAsync();
+
+        // Brak odczytu przed okresem = to pierwszy rozliczany okres dla tego wodomierza,
+        // więc punktem startowym jest 0.
+        var consumption = lastInPeriod.ReadingM3 - (lastBefore?.ReadingM3 ?? 0m);
+
+        // KROK 5 — zbuduj pozycje faktury (woda, ścieki, abonament), każda zaokrąglona osobno.
+        // Liczba miesięcy: przyjmuję liczbę miesięcy kalendarzowych włącznie między
+        // periodFrom i periodTo (np. 2026-01-01..2026-01-31 = 1, 2026-01-01..2026-03-01 = 3).
+        var monthsInPeriod = ((periodTo.Year - periodFrom.Year) * 12) + (periodTo.Month - periodFrom.Month) + 1;
+
+        InvoiceLine BuildLine(string description, decimal quantity, string unit, decimal unitNetPrice)
+        {
+            var net = Math.Round(quantity * unitNetPrice, 2);
+            var vat = Math.Round(net * tariff.VatRate, 2);
+
+            return new InvoiceLine
+            {
+                Description = description,
+                Quantity = quantity,
+                Unit = unit,
+                UnitNetPrice = unitNetPrice,
+                VatRate = tariff.VatRate,
+                Net = net,
+                Vat = vat,
+                Gross = net + vat
+            };
+        }
+
+        var lines = new List<InvoiceLine>
+        {
+            BuildLine("Woda", consumption, "m3", tariff.WaterPricePerM3),
+            BuildLine("Ścieki", consumption, "m3", tariff.SewagePricePerM3),
+            BuildLine("Abonament", monthsInPeriod, "msc", tariff.MonthlyFee)
+        };
+
+        // KROK 6 — zsumuj Net/Vat/Gross faktury z trzech pozycji.
+        var totalNet = lines.Sum(l => l.Net);
+        var totalVat = lines.Sum(l => l.Vat);
+        var totalGross = lines.Sum(l => l.Gross);
+
+        // KROK 7 — numer faktury z sekwencji Firebirda i zapis całości w tej samej transakcji.
+        var sequenceValue = await GetNextInvoiceSequenceValueAsync();
+        var issueDate = DateOnly.FromDateTime(DateTime.Today);
+        var number = $"FV/{sequenceValue}/{issueDate:MM}/{issueDate:yyyy}";
+
+        var invoice = new Invoice
+        {
+            Number = number,
+            CustomerId = meter.CustomerId,
+            MeterId = meter.Id,
+            PeriodFrom = periodFrom,
+            PeriodTo = periodTo,
+            IssueDate = issueDate,
+            Status = InvoiceStatus.Issued,
+            Net = totalNet,
+            Vat = totalVat,
+            Gross = totalGross,
+            Lines = lines
+        };
+
+        _db.Invoices.Add(invoice);
+        await _db.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        return invoice;
     }
 
     /// <summary>
