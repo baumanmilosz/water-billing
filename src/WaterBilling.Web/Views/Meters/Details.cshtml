@@ -1,0 +1,50 @@
+@model WaterBilling.Web.ViewModels.MeterDetailsViewModel
+
+@{
+    ViewData["Title"] = "Szczegóły wodomierza";
+}
+
+<h1>Wodomierz @Model.SerialNumber</h1>
+
+<dl class="row">
+    <dt class="col-sm-2">Klient</dt>
+    <dd class="col-sm-10">
+        <a asp-controller="Customers" asp-action="Details" asp-route-id="@Model.CustomerId">@Model.CustomerName</a>
+    </dd>
+
+    <dt class="col-sm-2">Adres instalacji</dt>
+    <dd class="col-sm-10">@Model.ServiceAddress</dd>
+
+    <dt class="col-sm-2">Data instalacji</dt>
+    <dd class="col-sm-10">@Model.InstalledOn.ToString("yyyy-MM-dd")</dd>
+</dl>
+
+<h2>Odczyty</h2>
+
+@if (Model.Readings.Count == 0)
+{
+    <p>Brak zarejestrowanych odczytów.</p>
+}
+else
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Data odczytu</th>
+                <th>Stan licznika (m³)</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var reading in Model.Readings)
+            {
+                <tr>
+                    <td>@reading.ReadingDate.ToString("yyyy-MM-dd")</td>
+                    <td>@reading.ReadingM3.ToString("0.000")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+<a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-outline-secondary">Edytuj</a>
+<a asp-action="Index" class="btn btn-link">Powrót do listy</a>

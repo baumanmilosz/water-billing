@@ -1,0 +1,11 @@
+@model WaterBilling.Web.ViewModels.MeterFormViewModel
+
+@{
+    ViewData["Title"] = "Edytuj wodomierz";
+}
+
+<h1>Edytuj wodomierz</h1>
+
+<form asp-action="Edit">
+    @await Html.PartialAsync("_FormFields", Model)
+</form>

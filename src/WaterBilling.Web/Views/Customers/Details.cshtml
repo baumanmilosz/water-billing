@@ -1,0 +1,54 @@
+@model WaterBilling.Web.ViewModels.CustomerDetailsViewModel
+
+@{
+    ViewData["Title"] = "Szczegóły klienta";
+}
+
+<h1>@Model.Name</h1>
+
+<dl class="row">
+    <dt class="col-sm-2">NIP</dt>
+    <dd class="col-sm-10">@Model.TaxId</dd>
+
+    <dt class="col-sm-2">Adres</dt>
+    <dd class="col-sm-10">@Model.Address</dd>
+
+    <dt class="col-sm-2">Aktywny</dt>
+    <dd class="col-sm-10">@(Model.IsActive ? "Tak" : "Nie")</dd>
+</dl>
+
+<h2>Wodomierze</h2>
+
+@if (Model.Meters.Count == 0)
+{
+    <p>Brak wodomierzy dla tego klienta.</p>
+}
+else
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Numer seryjny</th>
+                <th>Adres instalacji</th>
+                <th>Data instalacji</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var meter in Model.Meters)
+            {
+                <tr>
+                    <td>@meter.SerialNumber</td>
+                    <td>@meter.ServiceAddress</td>
+                    <td>@meter.InstalledOn.ToString("yyyy-MM-dd")</td>
+                    <td class="text-end">
+                        <a asp-controller="Meters" asp-action="Details" asp-route-id="@meter.Id" class="btn btn-sm btn-outline-secondary">Szczegóły</a>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+<a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-outline-secondary">Edytuj</a>
+<a asp-action="Index" class="btn btn-link">Powrót do listy</a>

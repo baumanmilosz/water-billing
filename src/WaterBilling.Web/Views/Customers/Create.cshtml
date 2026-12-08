@@ -1,0 +1,11 @@
+@model WaterBilling.Web.ViewModels.CustomerFormViewModel
+
+@{
+    ViewData["Title"] = "Nowy klient";
+}
+
+<h1>Nowy klient</h1>
+
+<form asp-action="Create">
+    @await Html.PartialAsync("_FormFields", Model)
+</form>
