@@ -21,6 +21,15 @@
 
 <h2>Odczyty</h2>
 
+@if (TempData["ErrorMessage"] is string error)
+{
+    <div class="alert alert-danger">@error</div>
+}
+
+<p>
+    <a asp-controller="MeterReadings" asp-action="Create" asp-route-meterId="@Model.Id" class="btn btn-primary">Dodaj odczyt</a>
+</p>
+
 @if (Model.Readings.Count == 0)
 {
     <p>Brak zarejestrowanych odczytów.</p>
@@ -32,14 +41,24 @@ else
             <tr>
                 <th>Data odczytu</th>
                 <th>Stan licznika (m³)</th>
+                <th></th>
             </tr>
         </thead>
         <tbody>
-            @foreach (var reading in Model.Readings)
+            @for (var i = 0; i < Model.Readings.Count; i++)
             {
+                var reading = Model.Readings[i];
                 <tr>
                     <td>@reading.ReadingDate.ToString("yyyy-MM-dd")</td>
                     <td>@reading.ReadingM3.ToString("0.000")</td>
+                    <td class="text-end">
+                        @if (i == 0)
+                        {
+                            <form asp-controller="MeterReadings" asp-action="Delete" asp-route-id="@reading.Id" asp-route-meterId="@Model.Id" class="d-inline">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Usuń</button>
+                            </form>
+                        }
+                    </td>
                 </tr>
             }
         </tbody>

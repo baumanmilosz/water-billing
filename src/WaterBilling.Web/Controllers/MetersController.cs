@@ -51,6 +51,7 @@ public class MetersController : Controller
             CustomerName = meter.Customer!.Name,
             Readings = meter.Readings.Select(r => new MeterReadingListItemViewModel
             {
+                Id = r.Id,
                 ReadingDate = r.ReadingDate,
                 ReadingM3 = r.ReadingM3
             }).ToList()

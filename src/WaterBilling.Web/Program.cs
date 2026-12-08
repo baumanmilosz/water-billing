@@ -1,4 +1,6 @@
+using System.Globalization;
 using FirebirdSql.EntityFrameworkCore.Firebird.Extensions;
+using Microsoft.AspNetCore.Localization;
 using Microsoft.EntityFrameworkCore;
 using WaterBilling.Web.Data;
 using WaterBilling.Web.Services;
@@ -14,6 +16,7 @@ builder.Services.AddDbContext<ApplicationDbContext>(options => options
 
 builder.Services.AddScoped<ICustomerService, CustomerService>();
 builder.Services.AddScoped<IMeterService, MeterService>();
+builder.Services.AddScoped<IMeterReadingService, MeterReadingService>();
 
 var app = builder.Build();
 
@@ -32,6 +35,19 @@ if (!app.Environment.IsDevelopment())
     // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
+
+// UI texts are hard-coded Polish strings in the Razor views, but number/date parsing
+// must stay culture-invariant: an HTML5 <input type="number"> always submits values
+// with a dot decimal separator regardless of page language, while the server's
+// CurrentCulture (inherited from the OS locale, e.g. pl-PL) parses "," as the
+// separator and "." would otherwise fail model binding.
+var invariantCulture = new RequestCulture(CultureInfo.InvariantCulture);
+app.UseRequestLocalization(new RequestLocalizationOptions
+{
+    DefaultRequestCulture = invariantCulture,
+    SupportedCultures = [CultureInfo.InvariantCulture],
+    SupportedUICultures = [CultureInfo.InvariantCulture]
+});
 
 app.UseHttpsRedirection();
 app.UseRouting();

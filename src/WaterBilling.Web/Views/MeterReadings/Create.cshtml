@@ -1,0 +1,28 @@
+@model WaterBilling.Web.ViewModels.MeterReadingFormViewModel
+
+@{
+    ViewData["Title"] = "Nowy odczyt";
+}
+
+<h1>Nowy odczyt — wodomierz @Model.MeterSerialNumber</h1>
+
+<form asp-action="Create">
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+    <input type="hidden" asp-for="MeterId" />
+
+    <div class="mb-3">
+        <label asp-for="ReadingDate" class="form-label"></label>
+        <input asp-for="ReadingDate" class="form-control" />
+        <span asp-validation-for="ReadingDate" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="ReadingM3" class="form-label"></label>
+        <input asp-for="ReadingM3" class="form-control" />
+        <span asp-validation-for="ReadingM3" class="text-danger"></span>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Zapisz</button>
+    <a asp-controller="Meters" asp-action="Details" asp-route-id="@Model.MeterId" class="btn btn-link">Anuluj</a>
+</form>
