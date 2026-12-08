@@ -29,83 +29,85 @@ public class BillingService : IBillingService
 
     public async Task<Invoice> IssueInvoiceAsync(int meterId, DateOnly periodFrom, DateOnly periodTo)
     {
-        // This is the one method in the whole project you're writing yourself. Everything
-        // else (controllers, other services, views) already calls into this signature, so
-        // once it's implemented the "Wystaw fakturę" flow in the UI lights up end-to-end.
+        // To jest jedyna metoda w całym projekcie, którą piszesz samodzielnie. Wszystko inne
+        // (kontrolery, pozostałe serwisy, widoki) już woła tę sygnaturę, więc jak ją
+        // zaimplementujesz, przepływ "Wystaw fakturę" w UI zadziała od A do Z.
         //
-        // Below is the algorithm broken into steps, with hints on which EF Core/LINQ shapes
-        // to reach for at each one. Nothing here is a trick — it's a direct translation of
-        // the business rules from the spec. Work top to bottom; each step builds on the last.
+        // Poniżej algorytm rozbity na kroki, z podpowiedziami jakiego kształtu EF Core/LINQ
+        // użyć w każdym z nich. Nic tu nie jest podchwytliwe — to bezpośrednie tłumaczenie
+        // reguł biznesowych ze specyfikacji. Pracuj od góry do dołu, każdy krok bazuje na
+        // poprzednim.
         //
-        // STEP 1 — Load the meter.
+        // KROK 1 — Wczytaj wodomierz.
         //   _db.Meters.Include(m => m.Customer).FirstOrDefaultAsync(...)
-        //   If it doesn't exist: throw new DomainException("...").
-        //   You'll need meter.CustomerId for the invoice, and meter.Id for everything else.
+        //   Jeśli nie istnieje: throw new DomainException("...").
+        //   Będziesz potrzebować meter.CustomerId do faktury oraz meter.Id do reszty.
         //
-        // STEP 2 — Reject overlapping periods for this meter.
-        //   Query _db.Invoices.Where(i => i.MeterId == meterId) and check whether any existing
-        //   invoice's [PeriodFrom, PeriodTo] overlaps the new [periodFrom, periodTo].
-        //   Two closed ranges [a1,a2] and [b1,b2] overlap iff a1 <= b2 && b1 <= a2 — if any
-        //   match, throw DomainException.
+        // KROK 2 — Odrzuć nakładające się okresy dla tego wodomierza.
+        //   Zapytaj _db.Invoices.Where(i => i.MeterId == meterId) i sprawdź, czy [PeriodFrom,
+        //   PeriodTo] którejś istniejącej faktury nakłada się na nowy [periodFrom, periodTo].
+        //   Dwa domknięte przedziały [a1,a2] i [b1,b2] nakładają się wtedy i tylko wtedy, gdy
+        //   a1 <= b2 && b1 <= a2 — jeśli znajdziesz dopasowanie, rzuć DomainException.
         //
-        // STEP 3 — Resolve the applicable tariff.
-        //   "latest Tariff with ValidFrom <= PeriodTo" — order by ValidFrom descending, take
-        //   the first match. If none exists, throw DomainException (no tariff covers this
-        //   period at all).
+        // KROK 3 — Wybierz obowiązującą taryfę.
+        //   "najnowsza Tariff z ValidFrom <= PeriodTo" — posortuj malejąco po ValidFrom,
+        //   weź pierwszy wynik. Jeśli żadna nie pasuje, rzuć DomainException (żadna taryfa
+        //   w ogóle nie obejmuje tego okresu).
         //
-        // STEP 4 — Compute consumption.
-        //   lastInPeriod  = the reading with the greatest ReadingDate <= periodTo
-        //   lastBefore    = the reading with the greatest ReadingDate <  periodFrom
+        // KROK 4 — Policz zużycie.
+        //   lastInPeriod  = odczyt o największej ReadingDate <= periodTo
+        //   lastBefore    = odczyt o największej ReadingDate <  periodFrom
         //   consumption   = lastInPeriod.ReadingM3 - lastBefore.ReadingM3
-        //                   (if lastBefore doesn't exist, treat its reading as 0 — this is
-        //                   the meter's first-ever billed period)
-        //   If lastInPeriod doesn't exist, there's nothing to bill — throw DomainException.
+        //                   (jeśli lastBefore nie istnieje, traktuj jego odczyt jako 0 — to
+        //                   pierwszy rozliczany okres dla tego wodomierza)
+        //   Jeśli lastInPeriod nie istnieje, nie ma czego fakturować — rzuć DomainException.
         //
-        // STEP 5 — Build the invoice lines (water, sewage, subscription).
-        //   - water:        Quantity = consumption,                Unit = "m3", UnitNetPrice = tariff.WaterPricePerM3
-        //   - sewage:       Quantity = consumption,                Unit = "m3", UnitNetPrice = tariff.SewagePricePerM3
-        //   - subscription: Quantity = liczba miesięcy w okresie,   Unit = "msc", UnitNetPrice = tariff.MonthlyFee
-        //     (liczba miesięcy: for an MVP, a reasonable definition is the inclusive month
-        //     count between periodFrom and periodTo — decide on one and be consistent)
-        //   For each line: VatRate = tariff.VatRate,
-        //                  Net   = Math.Round(Quantity * UnitNetPrice, 2),
-        //                  Vat   = Math.Round(Net * VatRate, 2),
-        //                  Gross = Net + Vat
-        //   (rounding happens per line, not once on the invoice total — that's the spec'd rule)
+        // KROK 5 — Zbuduj pozycje faktury (woda, ścieki, abonament).
+        //   - woda:      Quantity = consumption,              Unit = "m3",  UnitNetPrice = tariff.WaterPricePerM3
+        //   - ścieki:    Quantity = consumption,              Unit = "m3",  UnitNetPrice = tariff.SewagePricePerM3
+        //   - abonament: Quantity = liczba miesięcy w okresie, Unit = "msc", UnitNetPrice = tariff.MonthlyFee
+        //     (liczba miesięcy: dla MVP sensowna definicja to liczba miesięcy włącznie
+        //     pomiędzy periodFrom i periodTo — zdecyduj się na jedną definicję i trzymaj się
+        //     jej konsekwentnie)
+        //   Dla każdej pozycji: VatRate = tariff.VatRate,
+        //                       Net   = Math.Round(Quantity * UnitNetPrice, 2),
+        //                       Vat   = Math.Round(Net * VatRate, 2),
+        //                       Gross = Net + Vat
+        //   (zaokrąglenie dzieje się per pozycja, nie raz na sumie faktury — tak mówi spec)
         //
-        // STEP 6 — Sum the invoice-level Net/Vat/Gross from the three lines.
+        // KROK 6 — Zsumuj Net/Vat/Gross faktury z trzech pozycji.
         //
-        // STEP 7 — Generate the invoice number and persist, inside a transaction.
-        //   A transaction is already started below. Inside it:
-        //     - fetch the next sequence value with the helper already provided:
+        // KROK 7 — Wygeneruj numer faktury i zapisz całość, wewnątrz transakcji.
+        //   Transakcja jest już otwarta poniżej. Wewnątrz niej:
+        //     - pobierz kolejną wartość z sekwencji gotowym helperem:
         //       var n = await GetNextInvoiceSequenceValueAsync();
-        //     - format it as "FV/{n}/{MM}/{yyyy}" using today's date (IssueDate)
-        //     - construct the Invoice with Status = InvoiceStatus.Issued, add it (with its
-        //       Lines) to _db.Invoices, SaveChangesAsync, then commit.
+        //     - sformatuj jako "FV/{n}/{MM}/{yyyy}", używając dzisiejszej daty (IssueDate)
+        //     - zbuduj Invoice ze Status = InvoiceStatus.Issued, dodaj go (wraz z Lines) do
+        //       _db.Invoices, SaveChangesAsync, a na końcu commit.
         //
-        // Note on the transaction: if anything throws before CommitAsync() is reached, the
-        // `await using` disposal below rolls the transaction back automatically — you don't
-        // need an explicit try/catch/rollback for that to work, though some teams prefer the
-        // explicit version for readability. Either is defensible; this file uses the implicit
-        // form to keep the happy path visible.
+        // Uwaga co do transakcji: jeśli coś rzuci wyjątek przed dotarciem do CommitAsync(),
+        // `await using` poniżej sam wykona rollback przy dispose — nie potrzeba do tego
+        // jawnego try/catch/rollback, choć część zespołów woli jawną wersję dla czytelności.
+        // Obie są uzasadnione; ten plik używa wersji niejawnej, żeby "happy path" był
+        // czytelny bez dodatkowego zagnieżdżenia.
 
         await using var transaction = await _db.Database.BeginTransactionAsync();
 
         throw new NotImplementedException(
-            "Implement the billing algorithm described above, then remove this line.");
+            "Zaimplementuj algorytm opisany powyżej, a potem usuń tę linię.");
 
         // await transaction.CommitAsync();
         // return invoice;
     }
 
     /// <summary>
-    /// Reads the next value from the INVOICE_NUMBER_SEQ Firebird sequence (created in the
-    /// AddInvoiceNumberSequence migration). This is Firebird-specific SQL syntax, not billing
-    /// logic, so it's provided rather than left as an exercise.
-    /// The AS \"Value\" alias is required: EF Core's SqlQuery&lt;T&gt; wraps raw SQL in a derived
-    /// table and always selects a column literally named "Value" from it — verified by trial
-    /// and error against this provider, since Firebird (unlike SQL Server/Postgres) also
-    /// requires every derived-table column to be explicitly named.
+    /// Pobiera kolejną wartość z sekwencji Firebirda INVOICE_NUMBER_SEQ (utworzonej w migracji
+    /// AddInvoiceNumberSequence). To czysto Firebirdowa składnia SQL, nie logika biznesowa,
+    /// dlatego jest gotowa, a nie zostawiona jako ćwiczenie.
+    /// Alias AS \"Value\" jest konieczny: SqlQuery&lt;T&gt; w EF Core opakowuje surowe SQL w
+    /// tabelę pochodną i zawsze wybiera z niej kolumnę nazwaną dosłownie "Value" — sprawdzone
+    /// empirycznie dla tego providera, bo Firebird (w odróżnieniu od SQL Servera/Postgresa)
+    /// dodatkowo wymaga, żeby każda kolumna w tabeli pochodnej miała jawnie podaną nazwę.
     /// </summary>
     private async Task<int> GetNextInvoiceSequenceValueAsync()
     {
