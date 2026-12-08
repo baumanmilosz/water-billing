@@ -1,0 +1,36 @@
+@model List<WaterBilling.Web.ViewModels.MonthlyReportRowViewModel>
+
+@{
+    ViewData["Title"] = "Raport miesięczny";
+}
+
+<h1>Raport: zużycie i brutto per klient per miesiąc</h1>
+
+@if (Model.Count == 0)
+{
+    <p>Brak danych do raportu — nie wystawiono jeszcze żadnej faktury.</p>
+}
+else
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Klient</th>
+                <th>Miesiąc</th>
+                <th class="text-end">Zużycie (m³)</th>
+                <th class="text-end">Brutto</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in Model)
+            {
+                <tr>
+                    <td>@row.CustomerName</td>
+                    <td>@row.MonthLabel</td>
+                    <td class="text-end">@row.ConsumptionM3.ToString("0.000")</td>
+                    <td class="text-end">@row.GrossTotal.ToString("0.00") zł</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}

@@ -18,6 +18,7 @@ builder.Services.AddScoped<ICustomerService, CustomerService>();
 builder.Services.AddScoped<IMeterService, MeterService>();
 builder.Services.AddScoped<IMeterReadingService, MeterReadingService>();
 builder.Services.AddScoped<IBillingService, BillingService>();
+builder.Services.AddScoped<IReportService, ReportService>();
 
 var app = builder.Build();
 
